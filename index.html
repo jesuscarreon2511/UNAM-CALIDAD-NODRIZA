@@ -1,0 +1,555 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Diagrama de interrelación – Nodriza</title>
+<style>
+:root{ --bg:#0f172a; --panel:#111827; --muted:#94a3b8; --text:#e5e7eb; --accent:#38bdf8; }
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,Ubuntu,Cantarell,Noto Sans,sans-serif;background:linear-gradient(120deg,#0f172a,#0b1020);color:var(--text)}
+header{padding:24px 24px 0}
+h1{margin:0 0 8px;font-size:28px}
+h2{margin:0 0 12px;font-size:20px}
+p,small{color:var(--muted)}
+main{display:grid;grid-template-columns:460px 1fr;gap:16px;padding:16px 24px 40px}
+.panel{background:var(--panel);border:1px solid #1f2937;border-radius:16px;padding:16px;box-shadow:0 10px 30px rgba(0,0,0,.25)}
+.row{display:flex;gap:10px;align-items:center;margin-bottom:10px}
+.row input[type="text"]{flex:1;padding:10px 12px;background:#0b1220;border:1px solid #1f2937;border-radius:12px;color:var(--text)}
+textarea{width:100%;min-height:72px;padding:10px 12px;background:#0b1220;border:1px solid #1f2937;border-radius:12px;color:var(--text);resize:vertical}
+select{padding:10px 12px;background:#0b1220;border:1px solid #1f2937;border-radius:12px;color:var(--text)}
+.actions{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;margin-top:8px}
+button{border:0;padding:10px 14px;border-radius:12px;background:var(--accent);color:#001018;cursor:pointer;font-weight:600}
+button.ghost{background:#22d3ee;color:#05222a}
+button.warn{background:#ef4444;color:#190404}
+.hint{color:#94a3b8;margin:8px 0 0;font-size:12px}
+#legend{display:flex;gap:12px;color:var(--muted);margin-bottom:8px;flex-wrap:wrap}
+#graph{width:100%;height:84vh;border:1px dashed #334155;border-radius:12px;background:#0a0f1b}
+#lista{max-height:220px;overflow:auto;margin:0;padding:0;list-style:none}
+#lista li{padding:6px 8px;border-bottom:1px solid #1f2937;color:#cbd5e1;display:flex;justify-content:space-between;gap:8px}
+.badge{display:inline-block;padding:2px 8px;border-radius:999px;background:#0b1220;border:1px solid #1f2937;color:#93c5fd;font-size:12px;white-space:nowrap}
+.input-file{display:none}
+label.file{background:#0b1220;border:1px solid #1f2937;color:#cbd5e1;padding:10px 14px;border-radius:12px;cursor:pointer}
+small.muted{color:#94a3b8}
+.problemLabel{display:block;color:#cbd5e1;margin-bottom:6px}
+.controls{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:10px}
+.control{background:#0b1220;border:1px solid #1f2937;border-radius:12px;padding:10px}
+.control label{display:block;color:#cbd5e1;margin-bottom:6px;font-size:12px}
+.control input[type="range"]{width:100%}
+.focusbar{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px}
+.table{width:100%;border-collapse:collapse;font-size:14px}
+.table th,.table td{border-bottom:1px solid #1f2937;padding:8px;text-align:left}
+.table th{color:#cbd5e1;font-weight:600}
+.kpi{display:flex;gap:10px;flex-wrap:wrap;margin:10px 0 0}
+.kpi span{background:#0b1220;border:1px solid #1f2937;padding:6px 10px;border-radius:10px;color:#cbd5e1;font-size:12px}
+.badgeLive{background:#0b1220;border:1px solid #065f46;color:#34d399;padding:2px 8px;border-radius:999px;font-size:12px}
+</style>
+</head>
+<body>
+<header>
+  <h1>Diagrama de interrelación <span id="liveFlag" class="badgeLive" style="display:none">en vivo</span></h1>
+  <p>esta es la nodriza  aquí ves el diagrama y las entradas de todos</p>
+</header>
+
+<main>
+  <section class="panel">
+    <h2>Captura local de apoyo</h2>
+
+    <div class="row" style="flex-direction:column;align-items:stretch">
+      <label for="problem" class="problemLabel">problema central</label>
+      <textarea id="problem" placeholder="describe el problema principal"></textarea>
+      <div class="hint">aparece como nodo central  todas las causas apuntan a él</div>
+    </div>
+
+    <form id="formCausas">
+      <div class="row">
+        <label style="min-width:130px">tu nombre <small class="muted">(opcional)</small></label>
+        <input type="text" id="user" placeholder="ej equipo A">
+      </div>
+
+      <div id="causasWrap"></div>
+
+      <div class="actions">
+        <button type="button" id="addRow" class="ghost">agregar causa</button>
+        <button type="submit">guardar local</button>
+      </div>
+      <p class="hint">prioridad 1 muy baja  5 muy alta</p>
+    </form>
+
+    <div class="actions" style="margin-top:14px">
+      <button id="btnExport" class="ghost">exportar json</button>
+      <input type="file" id="fileImport" class="input-file" accept="application/json">
+      <label for="fileImport" class="file">importar json</label>
+      <button id="btnClear" class="warn" title="borra todo lo guardado">limpiar datos</button>
+    </div>
+
+    <h2 style="margin-top:18px">Enfoque</h2>
+    <div class="focusbar">
+      <div class="control">
+        <label for="focusMode">
+          <input type="checkbox" id="focusMode" checked> modo foco al problema
+        </label>
+        <small>muestra solo las causas con mayor impacto  flechas directas al problema y entre causas que coinciden</small>
+      </div>
+      <div class="control">
+        <label for="topN">número de causas a mostrar</label>
+        <input type="range" id="topN" min="3" max="20" value="8">
+        <small id="topNLabel">8 causas</small>
+      </div>
+      <div class="control">
+        <label for="rngLink">distancia enlaces</label>
+        <input type="range" id="rngLink" min="80" max="240" value="150">
+        <small>ajusta el aire del diagrama</small>
+      </div>
+    </div>
+
+    <h2>Top causas para atacar</h2>
+    <div class="kpi" id="kpi"></div>
+    <table class="table" id="topTable">
+      <thead>
+        <tr>
+          <th>#</th><th>causa</th><th>freq</th><th>prioridad prom</th><th>impacto</th>
+        </tr>
+      </thead>
+      <tbody></tbody>
+    </table>
+
+    <h2>Entradas recientes</h2>
+    <ul id="lista"></ul>
+  </section>
+
+  <section class="panel">
+    <h2>Diagrama</h2>
+    <div id="legend">
+      <span>• nodo central = problema</span>
+      <span>• tamaño del nodo = frecuencia</span>
+      <span>• color del nodo = prioridad promedio</span>
+      <span>• flechas entre causas = coincidieron en el mismo envío</span>
+      <span>• dirección = de mayor a menor prioridad</span>
+    </div>
+    <svg id="graph"></svg>
+  </section>
+</main>
+
+<footer>
+  <small>si activas Firebase verás “en vivo” arriba  si no usa exportar e importar</small>
+</footer>
+
+<!-- D3 -->
+<script src="https://d3js.org/d3.v7.min.js"></script>
+
+<!-- Firebase opcional -->
+<script src="https://www.gstatic.com/firebasejs/10.12.4/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.4/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.4/firebase-database-compat.js"></script>
+
+<script>
+// ======= CONFIG REMOTA =======
+// activa a true cuando pegues tu config
+const REMOTE_ENABLED = false;
+const FIREBASE_CONFIG = {
+  // apiKey: "...",
+  // authDomain: "...",
+  // databaseURL: "https://TU-DB.firebaseio.com",
+  // projectId: "...",
+  // storageBucket: "...",
+  // messagingSenderId: "...",
+  // appId: "..."
+};
+// sala por query: ?room=nombre
+const ROOM_KEY = new URLSearchParams(location.search).get('room') || 'default-room';
+
+// ===== "base de datos" local
+const KEY = 'diagrama_interrelacion_db_focus_v2';
+
+function loadDB(){
+  try{
+    const raw = localStorage.getItem(KEY);
+    if (!raw) return { problem:'', causes: [] };
+    const obj = JSON.parse(raw);
+    if (!obj.causes) obj.causes = [];
+    if (typeof obj.problem !== 'string') obj.problem = '';
+    return obj;
+  }catch(e){
+    return { problem:'', causes: [] };
+  }
+}
+function saveDB(db){ localStorage.setItem(KEY, JSON.stringify(db)); }
+function upsertLocalCauses(causes){
+  const db = loadDB();
+  const have = new Set(db.causes.map(c=>c.id));
+  let added = 0;
+  for (const c of causes){
+    if (!have.has(c.id)){ db.causes.push(c); added++; }
+  }
+  if (added>0){ saveDB(db); refresh(); }
+}
+
+// normalizar
+function norm(str){
+  return String(str||'').trim().toLowerCase()
+    .normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,' ');
+}
+
+// ui
+const causasWrap = document.getElementById('causasWrap');
+const form = document.getElementById('formCausas');
+const lista = document.getElementById('lista');
+const problemEl = document.getElementById('problem');
+const focusModeEl = document.getElementById('focusMode');
+const topNEl = document.getElementById('topN');
+const topNLabel = document.getElementById('topNLabel');
+const rngLink = document.getElementById('rngLink');
+const kpiBox = document.getElementById('kpi');
+const topTableBody = document.querySelector('#topTable tbody');
+const liveFlag = document.getElementById('liveFlag');
+
+// init
+(function initProblem(){
+  const db = loadDB();
+  problemEl.value = db.problem || '';
+})();
+problemEl.addEventListener('input', ()=>{
+  const db = loadDB();
+  db.problem = problemEl.value.trim();
+  saveDB(db);
+  refresh();
+});
+
+function addRow(pref = {}){
+  const row = document.createElement('div');
+  row.className = 'row';
+  row.innerHTML = `
+    <input type="text" placeholder="causa" value="${pref.cause||''}">
+    <select>
+      <option value="">prioridad</option>
+      <option value="5">5</option>
+      <option value="4">4</option>
+      <option value="3">3</option>
+      <option value="2">2</option>
+      <option value="1">1</option>
+    </select>
+  `;
+  if (pref.priority) row.querySelector('select').value = pref.priority;
+  causasWrap.appendChild(row);
+  limitRows();
+}
+function limitRows(){
+  const rows = causasWrap.querySelectorAll('.row');
+  document.getElementById('addRow').disabled = rows.length >= 4;
+}
+document.getElementById('addRow').addEventListener('click', ()=> addRow());
+for (let i=0;i<4;i++) addRow();
+
+form.addEventListener('submit', e=>{
+  e.preventDefault();
+  const user = document.getElementById('user').value.trim();
+  const items = Array.from(causasWrap.querySelectorAll('.row')).map(r => {
+    return {
+      cause: r.querySelector('input').value,
+      priority: Number(r.querySelector('select').value)
+    }
+  }).filter(it => it.cause.trim().length>0 && it.priority>=1 && it.priority<=5);
+
+  if (items.length === 0){
+    alert('ingresa al menos una causa con prioridad');
+    return;
+  }
+  const db = loadDB();
+  const now = new Date().toISOString();
+  const batchId = now + '_' + Math.random().toString(36).slice(2,8);
+  const toAdd = [];
+  for (const it of items){
+    toAdd.push({
+      id: Date.now()+Math.random(),
+      user: user || null,
+      cause: it.cause.trim(),
+      priority: it.priority,
+      created_at: now,
+      batchId
+    });
+  }
+  db.causes.push(...toAdd);
+  saveDB(db);
+  causasWrap.innerHTML = '';
+  for (let i=0;i<4;i++) addRow();
+  refresh();
+});
+
+// exportar importar limpiar
+document.getElementById('btnExport').addEventListener('click', ()=>{
+  const blob = new Blob([JSON.stringify(loadDB(), null, 2)], {type:'application/json'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'diagrama_interrelacion.json';
+  a.click(); URL.revokeObjectURL(a.href);
+});
+document.getElementById('fileImport').addEventListener('change', async e=>{
+  const file = e.target.files[0];
+  if (!file) return;
+  const text = await file.text();
+  try{
+    const obj = JSON.parse(text);
+    if (!obj.causes || !Array.isArray(obj.causes)) throw new Error('json inválido');
+    if (typeof obj.problem !== 'string') obj.problem = '';
+    saveDB(obj);
+    problemEl.value = obj.problem || '';
+    refresh();
+  }catch(err){
+    alert('no pude importar el json');
+  } finally { e.target.value = ''; }
+});
+document.getElementById('btnClear').addEventListener('click', ()=>{
+  if (!confirm('esto borra todo lo guardado')) return;
+  saveDB({ problem:'', causes: []});
+  problemEl.value = '';
+  refresh();
+});
+
+// sliders y switches
+focusModeEl.addEventListener('change', refresh);
+topNEl.addEventListener('input', ()=>{ topNLabel.textContent = `${topNEl.value} causas`; drawGraph(true); });
+rngLink.addEventListener('input', ()=> drawGraph(true));
+
+// ====== Modo remoto: Firebase ======
+let fb = null, dbRef = null;
+async function initRemote(){
+  if (!REMOTE_ENABLED) return;
+  try{
+    fb = firebase.initializeApp(FIREBASE_CONFIG);
+    await firebase.auth().signInAnonymously();
+    const db = firebase.database();
+    dbRef = db.ref(`/rooms/${ROOM_KEY}/causes`);
+    liveFlag.style.display = 'inline-block';
+
+    dbRef.on('child_added', snap=>{
+      const val = snap.val();
+      if (!val) return;
+      const arr = Array.isArray(val) ? val : [val];
+      upsertLocalCauses(arr);
+    });
+  }catch(err){
+    console.warn('No pude iniciar Firebase', err);
+  }
+}
+initRemote();
+
+// ===== modelado
+function aggregate(){
+  const db = loadDB();
+  const groups = new Map();
+  const raw = db.causes || [];
+
+  for (const r of raw){
+    const key = norm(r.cause);
+    if (!key) continue;
+    const g = groups.get(key) || { key, label: r.cause.trim(), count:0, sumP:0 };
+    g.count += 1;
+    g.sumP += Number(r.priority)||0;
+    if (r.cause.trim().length > g.label.length) g.label = r.cause.trim();
+    groups.set(key, g);
+  }
+
+  let nodes = Array.from(groups.values()).map((g, idx)=>{
+    const avg = g.count ? g.sumP/g.count : 0;
+    const impact = g.count * Math.pow(avg, 1.8);
+    return { id: idx, key:g.key, name:g.label, count:g.count, avgPriority:avg, impact, type:'cause' };
+  });
+
+  nodes.sort((a,b)=> b.impact - a.impact);
+
+  const focus = document.getElementById('focusMode').checked;
+  const topN = Number(document.getElementById('topN').value);
+  if (focus && nodes.length > topN){
+    nodes = nodes.slice(0, topN);
+    nodes.forEach((n,i)=> n.id = i);
+  }
+
+  const key2node = new Map(nodes.map(n=>[n.key,n]));
+
+  const probTxt = (db.problem || '').trim();
+  let problemNode = null;
+  if (probTxt){
+    problemNode = { id: nodes.length, key:'__problem__', name: probTxt, count:0, avgPriority:3, impact:0, type:'problem' };
+  }
+
+  const links = [];
+  const meanCount = Math.max(1, nodes.reduce((s,n)=>s+n.count,0) / Math.max(1,nodes.length));
+  if (problemNode){
+    for (const n of nodes){
+      const w = (n.avgPriority) * (1 + n.count/meanCount);
+      links.push({ source: n.id, target: problemNode.id, weight: w, kind:'toProblem' });
+    }
+  }
+
+  const pairMap = new Map();
+  const batches = new Map();
+  for (const r of raw){
+    const k = r.batchId || ('legacy_' + r.created_at);
+    if (!batches.has(k)) batches.set(k, []);
+    batches.get(k).push(r);
+  }
+  for (const arr of batches.values()){
+    const normed = arr.map(r => ({ key:norm(r.cause), p:Number(r.priority)||0 })).filter(x => key2node.has(x.key));
+    for (let i=0;i<normed.length;i++){
+      for (let j=i+1;j<normed.length;j++){
+        const a = normed[i], b = normed[j];
+        const k = a.key < b.key ? a.key+'||'+b.key : b.key+'||'+a.key;
+        const rec = pairMap.get(k) || { a:a.key, b:b.key, count:0, wsum:0 };
+        rec.count += 1;
+        rec.wsum += (a.p + b.p)/2;
+        pairMap.set(k, rec);
+      }
+    }
+  }
+  for (const {a,b,count,wsum} of pairMap.values()){
+    const A = key2node.get(a), B = key2node.get(b);
+    if (!A || !B) continue;
+    const diff = Math.abs(A.avgPriority - B.avgPriority);
+    if (count >= 1 && diff >= 0.5){
+      const from = A.avgPriority >= B.avgPriority ? A : B;
+      const to   = from === A ? B : A;
+      const w = count * (wsum/Math.max(1,count));
+      links.push({ source: from.id, target: to.id, weight: w, kind:'betweenCauses' });
+    }
+  }
+
+  if (problemNode) nodes.push(problemNode);
+
+  const totalImpact = nodes.filter(n=>n.type==='cause').reduce((s,n)=> s+n.impact, 0);
+  const totalCount = nodes.filter(n=>n.type==='cause').reduce((s,n)=> s+n.count, 0);
+
+  return { nodes, links, totalImpact, totalCount, problemId: problemNode ? problemNode.id : null };
+}
+
+// ===== tabla top y KPIs
+function renderTop(nodes, totalImpact, totalCount){
+  const causes = nodes.filter(n=>n.type==='cause').slice(0, Number(topNEl.value));
+  topTableBody.innerHTML = '';
+  causes.forEach((n,i)=>{
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td>${i+1}</td><td>${n.name}</td><td>${n.count}</td>
+      <td>${n.avgPriority.toFixed(2)}</td><td>${n.impact.toFixed(2)}</td>
+    `;
+    topTableBody.appendChild(tr);
+  });
+  const visImpact = causes.reduce((s,n)=>s+n.impact,0);
+  kpiBox.innerHTML = `
+    <span>causas visibles ${causes.length}</span>
+    <span>frecuencia total ${totalCount}</span>
+    <span>impacto visible ${visImpact.toFixed(2)}</span>
+  `;
+}
+
+// ===== gráfico
+let svg, gZoom, zoomBehavior, sim;
+function setupSVG(){
+  svg = d3.select('#graph');
+  svg.attr('width','100%').attr('height','84vh');
+  svg.selectAll('*').remove();
+  const defs = svg.append('defs');
+  defs.append('marker').attr('id','arrow').attr('viewBox','0 -5 10 10')
+    .attr('refX',14).attr('refY',0).attr('markerWidth',6).attr('markerHeight',6)
+    .attr('orient','auto').append('path').attr('d','M0,-5L10,0L0,5').attr('fill','#94a3b8');
+  gZoom = svg.append('g');
+  zoomBehavior = d3.zoom().scaleExtent([0.5,3]).on('zoom', e => gZoom.attr('transform', e.transform));
+  svg.call(zoomBehavior);
+}
+function drawGraph(bump=false){
+  const built = aggregate();
+  const nodes = built.nodes;
+  const links = built.links;
+  const problemId = built.problemId;
+
+  setupSVG();
+
+  const w = svg.node().clientWidth;
+  const h = svg.node().clientHeight;
+
+  const color = d3.scaleLinear().domain([1,5]).range(['#22c55e','#ef4444']);
+  const size = d3.scaleSqrt()
+    .domain([1, d3.max(nodes.filter(n=>n.type==='cause'), d=>d.count)||1])
+    .range([12, 38]);
+
+  const linkLayer = gZoom.append('g').attr('stroke','#94a3b8').attr('stroke-opacity',0.55);
+  const nodeLayer = gZoom.append('g');
+
+  const link = linkLayer.selectAll('line')
+    .data(links).enter().append('line')
+    .attr('stroke-width', d => d.kind==='toProblem' ? 1.2 + Math.min(d.weight||1, 6)/3 : 0.8 + Math.min(d.weight||1, 5)/4 )
+    .attr('marker-end','url(#arrow)')
+    .attr('opacity', d => d.kind==='betweenCauses' ? 0.45 : 0.7);
+
+  const node = nodeLayer.selectAll('g')
+    .data(nodes).enter().append('g')
+    .call(d3.drag()
+      .on('start', (event,d)=>{ if(!event.active) sim.alphaTarget(0.3).restart(); d.fx=d.x; d.fy=d.y; })
+      .on('drag', (event,d)=>{ d.fx=event.x; d.fy=event.y; })
+      .on('end',  (event,d)=>{ if(!event.active) sim.alphaTarget(0); if(d.type!=='problem'){ d.fx=null; d.fy=null; } })
+    );
+
+  node.append('circle')
+    .attr('r', d=> d.type==='problem' ? 42 : size(d.count))
+    .attr('fill', d=> d.type==='problem' ? '#60a5fa' : color(d.avgPriority))
+    .attr('stroke', d=> d.type==='problem' ? '#1e40af' : '#0b1220')
+    .attr('stroke-width', d=> d.type==='problem' ? 3 : 2);
+
+  node.append('title')
+    .text(d => d.type==='problem'
+      ? `problema central\n${d.name}`
+      : `${d.name}\nfrecuencia ${d.count}\nprioridad prom ${d.avgPriority.toFixed(2)}\nimpacto ${d.impact.toFixed(2)}`);
+
+  node.append('text')
+    .text(d => d.name.length>30 ? d.name.slice(0,30)+'…' : d.name)
+    .attr('x', 0)
+    .attr('y', d=> d.type==='problem' ? 58 : -size(d.count)-10)
+    .attr('text-anchor','middle')
+    .attr('fill','#cbd5e1')
+    .attr('font-size','12px');
+
+  const baseLink = Number(rngLink.value);
+  sim = d3.forceSimulation(nodes)
+    .force('link', d3.forceLink(links).id(d=>d.id).distance(d=> d.target.type==='problem' ? baseLink + 40 : baseLink).strength(d=> d.kind==='toProblem' ? 0.25 : 0.12))
+    .force('charge', d3.forceManyBody().strength(-420))
+    .force('center', d3.forceCenter(w/2, h/2))
+    .force('collide', d3.forceCollide().radius(d=> d.type==='problem' ? 52 : Math.max(size(d.count)+24, 24)));
+
+  if (problemId !== null){
+    const probNode = nodes.find(n=>n.id===problemId);
+    probNode.fx = w/2; probNode.fy = h/2;
+  }
+  if (bump){ sim.alpha(1).restart(); }
+
+  sim.on('tick', ()=>{
+    link.attr('x1', d=>d.source.x).attr('y1', d=>d.source.y).attr('x2', d=>d.target.x).attr('y2', d=>d.target.y);
+    node.attr('transform', d=>`translate(${d.x},${d.y})`);
+  });
+}
+
+function renderList(){
+  const db = loadDB();
+  const rows = [...db.causes].sort((a,b)=> b.created_at.localeCompare(a.created_at));
+  lista.innerHTML = '';
+  for (const r of rows.slice(0,180)){
+    const li = document.createElement('li');
+    const left = document.createElement('span'); left.textContent = r.cause;
+    const right = document.createElement('span'); right.className = 'badge'; right.textContent = `P${r.priority}`;
+    li.append(left, right); lista.appendChild(li);
+  }
+}
+
+function refresh(){
+  const agg = aggregate();
+  renderTop(agg.nodes, agg.totalImpact, agg.totalCount);
+  renderList();
+  drawGraph(true);
+}
+
+// inicio
+topNLabel.textContent = `${topNEl.value} causas`;
+window.addEventListener('resize', ()=> drawGraph());
+refresh();
+</script>
+</body>
+</html>

@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Captura de causas – Cliente</title>
+<style>
+:root{ --bg:#0f172a; --panel:#111827; --muted:#94a3b8; --text:#e5e7eb; --accent:#38bdf8; }
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,Ubuntu,Cantarell,Noto Sans,sans-serif;background:linear-gradient(120deg,#0f172a,#0b1020);color:var(--text)}
+main{max-width:760px;margin:0 auto;padding:24px}
+.panel{background:#111827;border:1px solid #1f2937;border-radius:16px;padding:16px;box-shadow:0 10px 30px rgba(0,0,0,.25)}
+h1{margin:0 0 6px}
+p,small{color:#94a3b8}
+.row{display:flex;gap:10px;align-items:center;margin-bottom:10px}
+.row input[type="text"]{flex:1;padding:10px 12px;background:#0b1220;border:1px solid #1f2937;border-radius:12px;color:var(--text)}
+select{padding:10px 12px;background:#0b1220;border:1px solid #1f2937;border-radius:12px;color:var(--text)}
+button{border:0;padding:10px 14px;border-radius:12px;background:var(--accent);color:#001018;cursor:pointer;font-weight:600}
+button.ghost{background:#22d3ee;color:#05222a}
+.badge{background:#0b1220;border:1px solid #1f2937;color:#cbd5e1;padding:4px 10px;border-radius:999px;font-size:12px}
+.success{color:#34d399}
+.error{color:#f87171}
+</style>
+</head>
+<body>
+<main class="panel">
+  <h1>Captura de causas</h1>
+  <p>escribe tus causas con prioridad  si el modo remoto está activo se envían a la nodriza en vivo</p>
+
+  <div class="row">
+    <label style="min-width:125px">tu nombre</label>
+    <input id="user" placeholder="equipo o persona">
+  </div>
+
+  <div id="wrap"></div>
+  <div style="display:flex;gap:8px;margin:10px 0">
+    <button id="addRow" class="ghost">agregar causa</button>
+    <button id="btnSend">enviar</button>
+  </div>
+  <small>prioridad 1 muy baja  5 muy alta</small>
+
+  <hr style="border-color:#1f2937;margin:16px 0">
+  <div id="status" class="badge">modo: <span id="modeText">local</span> • sala: <span id="roomText"></span></div>
+  <div id="msg" style="margin-top:10px"></div>
+
+  <div id="localTools" style="margin-top:12px;display:none">
+    <button id="btnExport" class="ghost">exportar lote como JSON</button>
+    <small>envía este archivo a quien opera la nodriza y lo importa</small>
+  </div>
+</main>
+
+<!-- Firebase opcional -->
+<script src="https://www.gstatic.com/firebasejs/10.12.4/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.4/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.4/firebase-database-compat.js"></script>
+
+<script>
+// ======= CONFIG REMOTA  misma que la nodriza =======
+// activa a true cuando pegues tu config
+const REMOTE_ENABLED = false;
+const FIREBASE_CONFIG = {
+  // apiKey: "...",
+  // authDomain: "...",
+  // databaseURL: "https://TU-DB.firebaseio.com",
+  // projectId: "...",
+  // storageBucket: "...",
+  // messagingSenderId: "...",
+  // appId: "..."
+};
+// sala por query  ?room=nombre
+const ROOM_KEY = new URLSearchParams(location.search).get('room') || 'default-room';
+
+const modeText = document.getElementById('modeText');
+const roomText = document.getElementById('roomText');
+const localTools = document.getElementById('localTools');
+modeText.textContent = REMOTE_ENABLED ? 'remoto' : 'local';
+roomText.textContent = ROOM_KEY;
+localTools.style.display = REMOTE_ENABLED ? 'none' : 'block';
+
+function row(pref={}){
+  const div = document.createElement('div');
+  div.className = 'row';
+  div.innerHTML = `
+    <input type="text" placeholder="causa" value="${pref.cause||''}">
+    <select>
+      <option value="">prioridad</option>
+      <option value="5">5</option>
+      <option value="4">4</option>
+      <option value="3">3</option>
+      <option value="2">2</option>
+      <option value="1">1</option>
+    </select>
+  `;
+  if (pref.priority) div.querySelector('select').value = pref.priority;
+  return div;
+}
+
+const wrap = document.getElementById('wrap');
+for(let i=0;i<4;i++) wrap.appendChild(row());
+document.getElementById('addRow').addEventListener('click', ()=> wrap.appendChild(row()));
+
+let dbRef = null;
+async function initRemote(){
+  if (!REMOTE_ENABLED) return;
+  firebase.initializeApp(FIREBASE_CONFIG);
+  await firebase.auth().signInAnonymously();
+  dbRef = firebase.database().ref(`/rooms/${ROOM_KEY}/causes`);
+}
+initRemote();
+
+function buildBatch(){
+  const user = document.getElementById('user').value.trim();
+  const now = new Date().toISOString();
+  const batchId = now + '_' + Math.random().toString(36).slice(2,8);
+  const items = Array.from(wrap.querySelectorAll('.row')).map(r => ({
+    cause: r.querySelector('input').value.trim(),
+    priority: Number(r.querySelector('select').value)
+  })).filter(it => it.cause.length>0 && it.priority>=1 && it.priority<=5);
+  const arr = items.map(it => ({
+    id: Date.now()+Math.random(),
+    user: user || null,
+    cause: it.cause,
+    priority: it.priority,
+    created_at: now,
+    batchId
+  }));
+  return arr;
+}
+
+const msg = document.getElementById('msg');
+
+async function sendRemote(batch){
+  if (!dbRef) throw new Error('sin conexión remota');
+  const pushRef = dbRef.push();
+  await pushRef.set(batch);
+}
+
+document.getElementById('btnSend').addEventListener('click', async ()=>{
+  const batch = buildBatch();
+  if (batch.length===0){
+    msg.innerHTML = '<span class="error">captura al menos una causa con prioridad</span>';
+    return;
+  }
+  try{
+    if (REMOTE_ENABLED){
+      await sendRemote(batch);
+      msg.innerHTML = '<span class="success">enviado  la nodriza lo verá en segundos</span>';
+    }else{
+      lastLocalBatch = batch;
+      msg.innerHTML = '<span class="success">lote listo  usa exportar JSON y compártelo</span>';
+    }
+    wrap.innerHTML = ''; for(let i=0;i<4;i++) wrap.appendChild(row());
+  }catch(e){
+    msg.innerHTML = '<span class="error">no se pudo enviar  revisa conexión o config</span>';
+    console.error(e);
+  }
+});
+
+// ====== Modo local  exportar archivo ======
+let lastLocalBatch = null;
+document.getElementById('btnExport').addEventListener('click', ()=>{
+  const data = lastLocalBatch || buildBatch();
+  if (!data || data.length===0){
+    msg.innerHTML = '<span class="error">no hay datos para exportar</span>';
+    return;
+  }
+  const payload = { problem:'', causes:data };
+  const blob = new Blob([JSON.stringify(payload,null,2)], {type:'application/json'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'lote_causas.json';
+  a.click();
+  URL.revokeObjectURL(a.href);
+  msg.innerHTML = '<span class="success">archivo exportado  envíalo a la nodriza</span>';
+});
+</script>
+</body>
+</html>
